@@ -27,6 +27,48 @@ except ImportError:
     from feature_extractor_rt import RTFrameFeatures
 
 
+# ── C34: Physiological Range Filter ──────────────────────────────────────────
+# Values outside these ranges are landmark artifacts (not human physiology).
+PHYS_RANGE = {
+    'ear':   (0.05, 0.50),
+    'mar':   (0.00, 0.80),
+    'pitch': (-60.0, 40.0),
+    'yaw':   (-60.0, 60.0),
+    'roll':  (-40.0, 40.0),
+}
+# If robust_std exceeds MAX_STD → calibration is corrupted → use FALLBACK
+MAX_STD = {'ear': 0.10, 'mar': 0.15, 'pitch': 30.0, 'yaw': 30.0, 'roll': 20.0}
+FALLBACK_STD = {'ear': 0.03, 'mar': 0.05, 'pitch': 5.0, 'yaw': 5.0, 'roll': 5.0}
+MIN_STD = {'ear': 0.015, 'mar': 0.010, 'pitch': 2.0, 'yaw': 2.0, 'roll': 2.0}
+
+
+def _robust_stats(values: np.ndarray, signal: str) -> tuple:
+    """Robust calibration stats with physiological filtering (C34).
+
+    Returns (center, scale, n_filtered) using median/MAD instead of mean/std.
+    """
+    lo, hi = PHYS_RANGE[signal]
+    clean = values[~np.isnan(values)]
+    n_total = len(clean)
+    clean = clean[(clean >= lo) & (clean <= hi)]
+    n_filtered = n_total - len(clean)
+
+    if len(clean) < 30:
+        center = float(np.nanmedian(values)) if len(values) > 0 else 0.0
+        return center, FALLBACK_STD[signal], n_filtered
+
+    center = float(np.median(clean))
+    mad = float(np.median(np.abs(clean - center)))
+    robust_std = 1.4826 * mad  # consistency factor for normal distribution
+
+    if robust_std < MIN_STD[signal]:
+        robust_std = MIN_STD[signal]
+    elif robust_std > MAX_STD[signal]:
+        robust_std = FALLBACK_STD[signal]
+
+    return center, robust_std, n_filtered
+
+
 @dataclass
 class CalibrationConfig:
     """Configuração da calibração per-subject."""
@@ -242,6 +284,17 @@ class RTSubjectCalibrator:
         yaws = np.array([f.head_yaw for f in valid_frames])
         rolls = np.array([f.head_roll for f in valid_frames])
 
+        # ── FIX-RT-4 (C34): Robust stats with physiological filtering ────
+        ear_center, ear_scale, n_ear_filt = _robust_stats(ears, 'ear')
+        mar_center, mar_scale, n_mar_filt = _robust_stats(mars, 'mar')
+        pitch_center, pitch_scale, n_pitch_filt = _robust_stats(pitches, 'pitch')
+        yaw_center, yaw_scale, n_yaw_filt = _robust_stats(yaws, 'yaw')
+        roll_center, roll_scale, n_roll_filt = _robust_stats(rolls, 'roll')
+
+        if n_ear_filt > 0:
+            print(f"[calibration] C34: filtered {n_ear_filt} EAR outlier frames")
+        # ─────────────────────────────────────────────────────────────────
+
         # P90 do EAR raw excluindo blinks (para debug/referência).
         # Nota: PERCLOS baseline agora usa ear_mean (alinhado com FFV5 offline).
         all_valid = [f for f in buf if f.face_detected]
@@ -259,16 +312,16 @@ class RTSubjectCalibrator:
             ear_p90 = float(ears.mean())
 
         self._baseline = SubjectBaseline(
-            ear_mean=float(ears.mean()),
-            ear_std=max(float(ears.std()), self.cfg.ear_min_std),
-            mar_mean=float(mars.mean()),
-            mar_std=max(float(mars.std()), self.cfg.mar_min_std),
-            pitch_mean=float(pitches.mean()),
-            pitch_std=max(float(pitches.std()), self.cfg.pose_min_std),
-            yaw_mean=float(yaws.mean()),
-            yaw_std=max(float(yaws.std()), self.cfg.pose_min_std),
-            roll_mean=float(rolls.mean()),
-            roll_std=max(float(rolls.std()), self.cfg.pose_min_std),
+            ear_mean=ear_center,
+            ear_std=ear_scale,
+            mar_mean=mar_center,
+            mar_std=mar_scale,
+            pitch_mean=pitch_center,
+            pitch_std=pitch_scale,
+            yaw_mean=yaw_center,
+            yaw_std=yaw_scale,
+            roll_mean=roll_center,
+            roll_std=roll_scale,
             ear_p90_raw=ear_p90,
             is_valid=True,
             segment_start=best_start,
