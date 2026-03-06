@@ -270,8 +270,8 @@ def run_realtime(
                     b = calibrator.baseline
                     print("[calibration] Baseline computed!")
                     print(
-                        f"[calibration]   EAR:   mean={b.ear_mean:.4f}, "
-                        f"std={b.ear_std:.4f}"
+                        f"[calibration]   EAR:   median={b.ear_mean:.4f}, "
+                        f"robust_std={b.ear_std:.4f}"
                     )
                     print(
                         f"[calibration]   EAR P90 (debug): {b.ear_p90_raw:.4f}"
@@ -290,20 +290,20 @@ def run_realtime(
                         f"(mean*{pf}): {b.ear_mean * pf:.4f}"
                     )
                     print(
-                        f"[calibration]   MAR:   mean={b.mar_mean:.4f}, "
-                        f"std={b.mar_std:.4f}"
+                        f"[calibration]   MAR:   median={b.mar_mean:.4f}, "
+                        f"robust_std={b.mar_std:.4f}"
                     )
                     print(
-                        f"[calibration]   Pitch: mean={b.pitch_mean:.2f}, "
-                        f"std={b.pitch_std:.2f}"
+                        f"[calibration]   Pitch: median={b.pitch_mean:.2f}, "
+                        f"robust_std={b.pitch_std:.2f}"
                     )
                     print(
-                        f"[calibration]   Yaw:   mean={b.yaw_mean:.2f}, "
-                        f"std={b.yaw_std:.2f}"
+                        f"[calibration]   Yaw:   median={b.yaw_mean:.2f}, "
+                        f"robust_std={b.yaw_std:.2f}"
                     )
                     print(
-                        f"[calibration]   Roll:  mean={b.roll_mean:.2f}, "
-                        f"std={b.roll_std:.2f}"
+                        f"[calibration]   Roll:  median={b.roll_mean:.2f}, "
+                        f"robust_std={b.roll_std:.2f}"
                     )
                     print(f"[calibration]   Valid: {b.is_valid}")
                     print(
